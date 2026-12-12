@@ -130,7 +130,10 @@
     <script>
         // --- 1. Get necessary libraries from window ---
         // These are loaded from the CDN scripts in the <head>
-        const { PDFDocument, rgb, BlendMode } = PDFLib;
+        const {
+            PDFDocument, PDFName, rgb, BlendMode,
+            pushGraphicsState, popGraphicsState, setFillingRgbColor, rectangle, fill,
+        } = PDFLib;
 
         // --- 2. Get DOM Elements ---
         const dropZone = document.getElementById('drop-zone');
@@ -204,59 +207,42 @@
                 // Load the original PDF
                 const pdfDoc = await PDFDocument.load(arrayBuffer);
 
-                // Create a new PDF document to hold the modified pages
-                const newPdfDoc = await PDFDocument.create();
+                // Edit the loaded document directly, so links, bookmarks,
+                // form fields and page rotation stay intact
+                const { context } = pdfDoc;
 
-                // Get all pages from the original document
-                const pages = pdfDoc.getPages();
+                for (const page of pdfDoc.getPages()) {
+                    const { x, y, width, height } = page.getMediaBox();
 
-                // Embed all pages from the original doc into the new one
-                // We must embed them into the doc we are saving
-                const embeddedPages = await newPdfDoc.embedPages(pages);
+                    // Give this page its own list of content streams,
+                    // because some PDFs share one list between pages
+                    page.node.normalize();
+                    const contents = page.node.Contents();
+                    if (contents) {
+                        page.node.set(PDFName.of('Contents'), context.obj(contents.asArray()));
+                    }
 
-                // Loop over each page, create a new page, and apply the 3 layers
-                for (let i = 0; i < pages.length; i++) {
-                    const originalPage = pages[i];
-                    const embeddedPage = embeddedPages[i];
-                    const { width, height } = originalPage.getSize();
-
-                    // Add a new page to the new document
-                    const newPage = newPdfDoc.addPage([width, height]);
-
-                    // 1. Draw a solid white rectangle as the base (background)
-                    // This fixes the transparent background issue.
-                    newPage.drawRectangle({
-                        x: 0,
-                        y: 0,
-                        width: width,
-                        height: height,
-                        color: rgb(1, 1, 1),
-                        // Default blend mode is Normal
-                    });
-
-                    // 2. Draw the original page content on top of the white background
-                    newPage.drawPage(embeddedPage, {
-                        x: 0,
-                        y: 0,
-                        width: width,
-                        height: height,
-                        // Default blend mode is Normal
-                    });
-
-                    // 3. Draw a white rectangle over everything with "Difference" blend mode
+                    // 1. White rectangle with "Difference" blend mode on top.
                     // This inverts all colors underneath it.
-                    newPage.drawRectangle({
-                        x: 0,
-                        y: 0,
-                        width: width,
-                        height: height,
-                        color: rgb(1, 1, 1), // White
+                    page.drawRectangle({
+                        x, y, width, height,
+                        color: rgb(1, 1, 1),
                         blendMode: BlendMode.Difference,
                     });
+
+                    // 2. Solid white background underneath the original content,
+                    // so transparent areas invert to black
+                    const background = context.contentStream([
+                        pushGraphicsState(),
+                        setFillingRgbColor(1, 1, 1),
+                        rectangle(x, y, width, height),
+                        fill(),
+                        popGraphicsState(),
+                    ]);
+                    page.node.Contents().insert(0, context.register(background));
                 }
 
-                // Save the modified PDF (the new one) into a new Uint8Array
-                const pdfBytes = await newPdfDoc.save();
+                const pdfBytes = await pdfDoc.save();
 
                 return { name: newName, bytes: pdfBytes };
 

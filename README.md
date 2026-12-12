@@ -14,6 +14,7 @@ In college I read a lot of PDFs, almost all with white backgrounds, which strain
 - Processes multiple PDFs at once
 - Files are processed in your browser and are never uploaded
 - Pages are not rasterized: text stays selectable and sharp
+- Links and page rotation are preserved
 - No ads, no sign-up
 
 ## Usage
@@ -24,11 +25,11 @@ In college I read a lot of PDFs, almost all with white backgrounds, which strain
 
 ## How it works
 
-For each page, the tool creates a new page with three layers:
+The tool edits each page of the loaded PDF:
 
-1. A white rectangle, so transparent backgrounds invert correctly
-2. The original page, embedded as vector content
-3. A white rectangle using the `Difference` blend mode
+1. Adds a white rectangle under the content, so transparent backgrounds invert correctly
+2. Keeps the original content as it is
+3. Adds a white rectangle on top using the `Difference` blend mode
 
 `Difference` with white gives `1 - color` for each channel, so white becomes black and black becomes white.
 
@@ -55,8 +56,7 @@ Open http://localhost:8000. An internet connection is needed because libraries l
 
 ## Known limitations
 
-- Links, bookmarks, form fields and annotations are not carried over
-- Page rotation is lost, so rotated pages may appear sideways
+- Annotations such as highlights and comments may keep their original colors
 - Output can be larger than the input
 - Images and photos are inverted too
 - Password-protected PDFs are not supported
